@@ -1,0 +1,53 @@
+name: Deploy to EC2
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  EC2_HOST: 18.142.243.231
+  EC2_USER: ubuntu
+  APP_DIR: /home/ubuntu/hospital-management
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Deploy to EC2
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ env.EC2_HOST }}
+          username: ${{ env.EC2_USER }}
+          key: ${{ secrets.EC2_KEY }}
+          script: |
+            cd ${{ env.APP_DIR }}
+            git pull origin main
+            
+            # Backend deployment
+            echo "🚀 Deploying backend..."
+            cd backend
+            source venv/bin/activate
+            pip install -r requirements.txt
+            cd ..
+            sudo systemctl restart hospital-backend
+            
+            # Frontend deployment
+            echo "📱 Deploying frontend..."
+            cd frontend
+            npm install
+            npm run build
+            pm2 restart hospital-frontend
+            
+            echo "✅ Deployment successful!"
+            pm2 status
+            sudo systemctl status hospital-backend --no-pager
+
+      - name: Notify on failure
+        if: failure()
+        run: echo "❌ Deployment failed!"
